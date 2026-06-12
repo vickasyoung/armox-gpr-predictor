@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Steel Heat Treatment · GPR Predictor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg:    #131e2b; --bg2:   #1a2736; --card:  #1e2f40;
+      --card2: #243545; --input: #18293a; --border: rgba(255,255,255,.09);
+      --blue:  #3b82f6; --blue2: #2563eb; --teal:  #06b6d4;
+      --green: #22c55e; --amber: #f59e0b; --red:   #ef4444;
+      --txt:   #e2e8f0; --txt2:  #94a3b8; --txt3:  #64748b;
+      --mono: 'JetBrains Mono',monospace; --sans: 'Inter',sans-serif;
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    body{background:var(--bg);color:var(--txt);font-family:var(--sans);min-height:100vh;padding-bottom:60px}
+
+    .topbar{background:var(--bg2);border-bottom:1px solid var(--border);padding:12px 0;text-align:center}
+    .topbar p{font-size:12px;color:var(--txt2);letter-spacing:.3px}
+    .topbar span{color:var(--teal)}
+
+    .wrap{max-width:800px;margin:0 auto;padding:24px 16px}
+
+    /* ── 3-column tabs ── */
+    .tabs{display:grid;grid-template-columns:1fr 1fr 1fr;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:20px}
+    .tab-btn{background:var(--card);border:none;color:var(--txt2);font-family:var(--sans);font-size:13px;font-weight:500;padding:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;transition:all .2s}
+    .tab-btn:not(:last-child){border-right:1px solid var(--border)}
+    .tab-btn.active{background:var(--blue);color:#fff}
+    .tab-btn:not(.active):hover{background:var(--card2);color:var(--txt)}
+
+    .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:22px;margin-bottom:14px}
+
+    .fields{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+    .field-full{grid-column:1/-1}
+    .field-label{display:flex;justify-content:space-between;font-size:11px;font-weight:600;letter-spacing:.7px;text-transform:uppercase;color:var(--txt2);margin-bottom:8px}
+    .field-label span{color:var(--txt3);font-weight:400;letter-spacing:0;text-transform:none}
+
+    .iw{position:relative}
+    input[type=number]{width:100%;background:var(--input);border:1px solid var(--border);border-radius:6px;color:var(--txt);font-family:var(--mono);font-size:22px;font-weight:500;padding:10px 46px 10px 14px;outline:none;transition:border-color .2s;-moz-appearance:textfield}
+    input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none}
+    input[type=number]:focus{border-color:var(--blue)}
+    .iu{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--txt3);pointer-events:none}
+
+    input[type=range]{width:100%;margin-top:8px;-webkit-appearance:none;height:3px;background:var(--card2);border-radius:2px;outline:none;cursor:pointer}
+    input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;background:var(--blue);border-radius:50%;cursor:pointer}
+    input[type=range]::-moz-range-thumb{width:15px;height:15px;background:var(--blue);border:none;border-radius:50%;cursor:pointer}
+
+    .predict-btn{width:100%;background:var(--blue);border:none;border-radius:8px;color:#fff;font-family:var(--sans);font-size:15px;font-weight:600;padding:14px;cursor:pointer;transition:background .2s;margin-bottom:14px}
+    .predict-btn:hover{background:var(--blue2)}
+    .predict-btn:disabled{opacity:.4;pointer-events:none}
+    .predict-btn.loading{opacity:.7;pointer-events:none}
+    .predict-btn.green{background:rgba(34,197,94,.15);border:1px solid rgba(34,197,94,.3);color:var(--green)}
+    .predict-btn.green:hover{background:rgba(34,197,94,.25)}
+    .spinner{display:inline-block;width:13px;height:13px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:6px}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    .err-box{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);border-radius:6px;color:#fca5a5;font-size:12px;padding:10px 14px;margin-bottom:12px;display:none}
+    .ok-box{background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.25);border-radius:6px;color:#86efac;font-size:12px;padding:10px 14px;margin-bottom:12px;display:none}
+
+    .sec-lbl{font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--txt3);margin-bottom:14px}
+
+    .big-row{display:grid;grid-template-columns:1fr 1fr;margin-bottom:18px;padding-bottom:18px;border-bottom:1px solid var(--border)}
+    .big-prop-label{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--txt3);margin-bottom:4px}
+    .big-num{font-family:var(--mono);font-size:48px;font-weight:500;line-height:1}
+    .big-num .unit{font-size:14px;color:var(--txt2);font-weight:400;margin-left:3px}
+    .ys-col{color:var(--teal)} .hb-col{color:var(--green)}
+    .big-prop+.big-prop{padding-left:24px;border-left:1px solid var(--border)}
+    .spec-pill{display:inline-block;font-size:10px;font-weight:600;padding:2px 8px;border-radius:4px;margin-left:8px;vertical-align:middle}
+    .spec-ok{background:rgba(34,197,94,.15);color:var(--green)}
+    .spec-out{background:rgba(245,158,11,.15);color:var(--amber)}
+
+    .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+    .sbox{background:var(--card2);border:1px solid rgba(255,255,255,.05);border-radius:6px;padding:10px 12px}
+    .sbox-lbl{font-size:9px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--txt3);margin-bottom:5px}
+    .sbox-val{font-family:var(--mono);font-size:13px;color:var(--txt)}
+    .badge{display:inline-block;font-size:11px;font-weight:600;padding:2px 10px;border-radius:99px}
+    .b-high{background:rgba(34,197,94,.15);color:var(--green)}
+    .b-medium{background:rgba(245,158,11,.15);color:var(--amber)}
+    .b-low{background:rgba(239,68,68,.15);color:var(--red)}
+
+    .cert-row{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+    .cert-lbl{font-size:11px;color:var(--txt2);white-space:nowrap;min-width:130px}
+    .cert-bg{flex:1;height:6px;background:var(--card2);border-radius:3px;overflow:hidden}
+    .cert-fill{height:100%;border-radius:3px;transition:width .6s ease}
+    .c-green{background:var(--green)} .c-amber{background:var(--amber)} .c-red{background:var(--red)}
+    .cert-pct{font-family:var(--mono);font-size:11px;color:var(--txt2);min-width:38px;text-align:right}
+
+    .micro-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+    .mbox{background:var(--card2);border:1px solid rgba(255,255,255,.05);border-radius:6px;padding:12px}
+    .mbox-lbl{font-size:9px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--txt3);margin-bottom:6px}
+    .mbox-val{font-family:var(--mono);font-size:15px;color:var(--txt)}
+
+    .ga-strip{background:rgba(6,182,212,.05);border:1px solid rgba(6,182,212,.18);border-radius:8px;padding:16px;margin-bottom:16px}
+    .ga-title{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--teal);margin-bottom:12px}
+    .ga-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+    .ga-lbl{font-size:9px;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px}
+    .ga-val{font-family:var(--mono);font-size:13px;color:var(--txt)}
+    .ga-val.ok{color:var(--green)}
+    .apply-btn{margin-top:12px;background:transparent;border:1px solid rgba(6,182,212,.3);border-radius:6px;color:var(--teal);font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;padding:7px 16px;cursor:pointer;transition:all .2s}
+    .apply-btn:hover{background:rgba(6,182,212,.1)}
+
+    hr{border:none;border-top:1px solid var(--border);margin:16px 0}
+
+    /* ── Scan tab ── */
+    .scan-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}
+    .scan-lbl{display:block;font-size:10px;color:var(--txt2);margin-bottom:5px}
+    .scan-grp-lbl{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--teal);margin:0 0 12px}
+    .scan-inp{width:100%;background:var(--input);border:1px solid var(--border);border-radius:6px;color:var(--txt);font-family:var(--mono);font-size:15px;padding:8px 10px;outline:none;-moz-appearance:textfield}
+    .scan-inp::-webkit-inner-spin-button,.scan-inp::-webkit-outer-spin-button{-webkit-appearance:none}
+    .scan-inp:focus{border-color:var(--blue)}
+
+    .scan-btns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px}
+    .scan-btn{background:var(--card2);border:1px solid var(--border);border-radius:8px;color:var(--txt);font-size:13px;font-weight:500;padding:13px;cursor:pointer;transition:all .2s}
+    .scan-btn:hover{background:var(--blue);color:#fff;border-color:var(--blue)}
+    .scan-btn.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+    .scan-btn.primary:hover{background:var(--blue2)}
+    .scan-btn.green-btn{border-color:rgba(34,197,94,.3);color:var(--green)}
+    .scan-btn.green-btn:hover{background:var(--green);color:#000}
+    .scan-btn.amber-btn{border-color:rgba(245,158,11,.3);color:var(--amber)}
+    .scan-btn.amber-btn:hover{background:var(--amber);color:#000}
+    .scan-btn:disabled{opacity:.4;pointer-events:none}
+
+    .tbl-wrap{overflow-x:auto;border-radius:8px;border:1px solid var(--border)}
+    table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11px}
+    thead tr{background:rgba(255,255,255,.04)}
+    th{padding:9px 12px;text-align:left;font-size:9px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--txt3);border-bottom:1px solid var(--border);white-space:nowrap}
+    td{padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.04);color:var(--txt2);white-space:nowrap}
+    tr:last-child td{border-bottom:none}
+    tbody tr:hover td{background:rgba(255,255,255,.02)}
+    .hl{color:var(--teal)} .hl-g{color:var(--green)} .hl-a{color:var(--amber)}
+    td.in-spec{color:var(--green);font-weight:500}
+    td.out-spec{color:var(--amber)}
+    .al-tbl th,.al-tbl td{padding:8px 12px}
+
+    /* ── Tab 3 experiment styles ── */
+    .warn-strip{background:rgba(245,158,11,.05);border:1px solid rgba(245,158,11,.2);border-radius:8px;padding:12px 16px;margin-bottom:14px;font-size:11px;color:var(--txt2);line-height:1.6}
+    .warn-strip strong{color:var(--amber)}
+    .pending-count{display:inline-block;background:rgba(6,182,212,.12);border:1px solid rgba(6,182,212,.25);border-radius:99px;font-size:10px;font-weight:700;color:var(--teal);padding:2px 10px;margin-left:8px;vertical-align:middle}
+    .retrain-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+
+    .tab-panel{display:none}
+    .tab-panel.active{display:block}
+
+    @media print{
+      body{background:#fff;color:#000}
+      .topbar,.tabs,.scan-btns,.ga-strip,.predict-btn,.err-box,
+      .tab-panel:not(.active){display:none!important}
+      .card,.tbl-wrap{border:1px solid #ccc;border-radius:0}
+      table{font-size:10px}
+      th,td{color:#000;border-color:#ccc}
+      thead tr{background:#f5f5f5}
+    }
+
+    @media(max-width:580px){
+      .fields,.stat-grid,.micro-grid,.retrain-stats{grid-template-columns:1fr 1fr}
+      .field-full{grid-column:1}
+      .big-row{grid-template-columns:1fr}
+      .big-prop+.big-prop{border-left:none;padding-left:0;padding-top:14px;margin-top:14px;border-top:1px solid var(--border)}
+      .ga-grid{grid-template-columns:1fr 1fr}
+      .scan-grid{grid-template-columns:1fr}
+      .scan-btns{grid-template-columns:1fr}
+      .tabs{grid-template-columns:1fr}
+      .tab-btn:not(:last-child){border-right:none;border-bottom:1px solid var(--border)}
+    }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <p>Physically-Informed GPR &middot; <span>Hollomon–Jaffe Model</span> &middot; Active Learning &middot; Multi-Property
+  {% if cv.r2_ys %}
+  &nbsp;|&nbsp; R² = <span>{{ "%.4f"|format(cv.r2_ys) }}</span>
+  &nbsp; RMSE = <span>{{ "%.2f"|format(cv.rmse_ys) }} MPa</span>
+  {% endif %}
+  </p>
+</div>
+
+<div class="wrap">
+  <div class="tabs">
+    <button class="tab-btn active" id="tab1" onclick="switchTab(1)">🎯 Single Prediction</button>
+    <button class="tab-btn"        id="tab2" onclick="switchTab(2)">📊 Range Scan &amp; Export</button>
+    <button class="tab-btn"        id="tab3" onclick="switchTab(3)">🧪 Add Experiment</button>
+  </div>
+
+  <!-- ═══ TAB 1: SINGLE PREDICTION ═══ -->
+  <div class="tab-panel active" id="panel1">
+
+    {% if ga_opt %}
+    <div class="ga-strip">
+      <div class="ga-title">▸ GA Optimal — Armox 600T Target</div>
+      <div class="ga-grid">
+        <div><div class="ga-lbl">Temper Temp</div><div class="ga-val">{{ ga_opt.temper_temp }} °C</div></div>
+        <div><div class="ga-lbl">Temper Time</div><div class="ga-val">{{ ga_opt.time_min }} min</div></div>
+        <div><div class="ga-lbl">Yield Strength</div><div class="ga-val">{{ ga_opt.yield_strength }} MPa</div></div>
+        <div><div class="ga-lbl">Hardness</div><div class="ga-val ok">{{ ga_opt.hardness }} HB ✓</div></div>
+        <div><div class="ga-lbl">Ce Radius</div><div class="ga-val">{{ ga_opt.radius_nm }} nm</div></div>
+      </div>
+      <button class="apply-btn" onclick="applyGA({{ ga_opt.temper_temp }},{{ ga_opt.time_min }})">Apply These Parameters</button>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <div class="fields">
+        <div>
+          <div class="field-label">Annealing Temp <span>750 – 950 °C</span></div>
+          <div class="iw"><input type="number" id="anneal" value="900" min="750" max="950" step="50" oninput="syncR('anneal','ra')"><span class="iu">°C</span></div>
+          <input type="range" id="ra" min="750" max="950" step="50" value="900" oninput="syncN('ra','anneal')">
+        </div>
+        <div>
+          <div class="field-label">Tempering Temp <span>120 – 200 °C</span></div>
+          <div class="iw"><input type="number" id="temper" value="181" min="120" max="200" step="5" oninput="syncR('temper','rt')"><span class="iu">°C</span></div>
+          <input type="range" id="rt" min="120" max="200" step="5" value="181" oninput="syncN('rt','temper')">
+        </div>
+        <div class="field-full">
+          <div class="field-label">Tempering Time <span>30 – 600 min</span></div>
+          <div class="iw"><input type="number" id="ttime" value="318" min="30" max="600" step="10" oninput="syncR('ttime','rtm')"><span class="iu">min</span></div>
+          <input type="range" id="rtm" min="30" max="600" step="10" value="318" oninput="syncN('rtm','ttime')">
+        </div>
+      </div>
+    </div>
+
+    <div class="err-box" id="err1"></div>
+    <button class="predict-btn" id="pred_btn" onclick="runPredict()" {% if not model_loaded %}disabled{% endif %}>
+      Predict Properties
+    </button>
+
+    <div class="card" id="res_card" style="display:none">
+      <div class="sec-lbl">Predicted Mechanical Properties</div>
+      <div class="big-row">
+        <div class="big-prop">
+          <div class="big-prop-label">Yield Strength</div>
+          <div class="big-num ys-col"><span id="r_ys">—</span><span class="unit">MPa</span></div>
+        </div>
+        <div class="big-prop">
+          <div class="big-prop-label">Hardness</div>
+          <div class="big-num hb-col"><span id="r_hb">—</span><span class="unit">HB</span><span class="spec-pill" id="spec_pill"></span></div>
+        </div>
+      </div>
+      <div class="stat-grid">
+        <div class="sbox"><div class="sbox-lbl">YS Uncertainty ±1σ</div><div class="sbox-val">± <span id="r_ys_std">—</span> MPa</div></div>
+        <div class="sbox"><div class="sbox-lbl">YS Confidence</div><div class="sbox-val"><span class="badge" id="r_ys_badge">—</span></div></div>
+        <div class="sbox"><div class="sbox-lbl">YS 95% CI Low</div><div class="sbox-val"><span id="r_ys_lo">—</span> MPa</div></div>
+        <div class="sbox"><div class="sbox-lbl">YS 95% CI High</div><div class="sbox-val"><span id="r_ys_hi">—</span> MPa</div></div>
+      </div>
+      <div class="cert-row">
+        <span class="cert-lbl">YS Model Certainty</span>
+        <div class="cert-bg"><div class="cert-fill" id="ys_bar" style="width:0%"></div></div>
+        <span class="cert-pct" id="ys_pct">—</span>
+      </div>
+      <div class="stat-grid">
+        <div class="sbox"><div class="sbox-lbl">HB Uncertainty ±1σ</div><div class="sbox-val">± <span id="r_hb_std">—</span> HB</div></div>
+        <div class="sbox"><div class="sbox-lbl">HB Confidence</div><div class="sbox-val"><span class="badge" id="r_hb_badge">—</span></div></div>
+        <div class="sbox"><div class="sbox-lbl">HB 95% CI Low</div><div class="sbox-val"><span id="r_hb_lo">—</span> HB</div></div>
+        <div class="sbox"><div class="sbox-lbl">HB 95% CI High</div><div class="sbox-val"><span id="r_hb_hi">—</span> HB</div></div>
+      </div>
+      <div class="cert-row">
+        <span class="cert-lbl">HB Model Certainty</span>
+        <div class="cert-bg"><div class="cert-fill" id="hb_bar" style="width:0%"></div></div>
+        <span class="cert-pct" id="hb_pct">—</span>
+      </div>
+      <hr>
+      <div class="sec-lbl">Estimated Microstructure</div>
+      <div class="micro-grid">
+        <div class="mbox"><div class="mbox-lbl">HJ Parameter</div><div class="mbox-val" id="r_hjp">—</div></div>
+        <div class="mbox"><div class="mbox-lbl">Ce Radius</div><div class="mbox-val"><span id="r_ce">—</span> nm</div></div>
+        <div class="mbox"><div class="mbox-lbl">Ep Radius</div><div class="mbox-val"><span id="r_ep">—</span> nm</div></div>
+        <div class="mbox"><div class="mbox-lbl">Nucleation Site</div><div class="mbox-val" id="r_regime">—</div></div>
+      </div>
+    </div>
+
+  </div><!-- /panel1 -->
+
+  <!-- ═══ TAB 2: RANGE SCAN ═══ -->
+  <div class="tab-panel" id="panel2">
+
+    <div class="card">
+      <div class="scan-grp-lbl">Annealing Temperature</div>
+      <div style="max-width:220px;margin-bottom:20px">
+        <label class="scan-lbl">Anneal Temp (°C)</label>
+        <input class="scan-inp" type="number" id="s_anneal" value="900" min="750" max="950">
+      </div>
+      <div class="scan-grp-lbl">Tempering Temperature Range</div>
+      <div class="scan-grid" style="margin-bottom:20px">
+        <div><label class="scan-lbl">From (°C)</label><input class="scan-inp" type="number" id="s_t_lo" value="120"></div>
+        <div><label class="scan-lbl">To (°C)</label><input class="scan-inp" type="number" id="s_t_hi" value="200"></div>
+        <div><label class="scan-lbl">Step (°C)</label><input class="scan-inp" type="number" id="s_t_step" value="20"></div>
+      </div>
+      <div class="scan-grp-lbl">Tempering Time Range</div>
+      <div class="scan-grid">
+        <div><label class="scan-lbl">From (min)</label><input class="scan-inp" type="number" id="s_tm_lo" value="60"></div>
+        <div><label class="scan-lbl">To (min)</label><input class="scan-inp" type="number" id="s_tm_hi" value="300"></div>
+        <div><label class="scan-lbl">Step (min)</label><input class="scan-inp" type="number" id="s_tm_step" value="60"></div>
+      </div>
+    </div>
+
+    <div class="err-box" id="err2"></div>
+
+    <div class="scan-btns">
+      <button class="scan-btn primary" onclick="runScan()">🔍 Run Scan</button>
+      <button class="scan-btn green-btn" id="csv_btn" onclick="downloadCSV()" disabled>📥 Download CSV</button>
+      <button class="scan-btn amber-btn" id="pdf_btn" onclick="printPDF()" disabled>🖨 Print / PDF</button>
+    </div>
+
+    <div id="scan_summary" style="display:none;font-size:12px;color:var(--txt2);margin-bottom:12px;padding:0 4px"></div>
+
+    <div id="scan_results" style="display:none">
+      <div class="tbl-wrap">
+        <table id="scan_tbl">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Anneal °C</th><th>Temper °C</th><th>Time min</th>
+              <th>HJP</th><th>Nucleation</th>
+              <th>YS MPa</th><th>YS ±σ</th><th>YS Cert%</th>
+              <th>HB</th><th>HB ±σ</th><th>HB Cert%</th>
+              <th>In Spec</th>
+              <th>Ce nm</th><th>Ep nm</th>
+            </tr>
+          </thead>
+          <tbody id="scan_tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    {% if al_log %}
+    <div class="card" style="margin-top:16px">
+      <div class="sec-lbl">Active Learning Log</div>
+      <div class="tbl-wrap">
+        <table class="al-tbl">
+          <thead><tr><th>#</th><th>Temper °C</th><th>Time min</th><th>Regime</th><th>Sim YS MPa</th><th>σ</th></tr></thead>
+          <tbody>
+            {% for r in al_log %}
+            <tr>
+              <td class="hl">{{ r.iter }}</td>
+              <td>{{ r.temper }}</td><td>{{ r.time }}</td>
+              <td>{% if r.bulk %}<span class="hl-a">BULK</span>{% else %}<span class="hl-g">DISLOC.</span>{% endif %}</td>
+              <td style="color:var(--txt)">{{ r.sim_ys }}</td>
+              <td>{{ r.uncertainty }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
+  </div><!-- /panel2 -->
+
+  <!-- ═══ TAB 3: ADD EXPERIMENT ═══ -->
+  <div class="tab-panel" id="panel3">
+
+    <!-- AL Suggestion strip -->
+    <div class="ga-strip" id="suggest_strip" style="display:none">
+      <div class="ga-title">▸ AL Suggestion — Most Uncertain Region</div>
+      <div class="ga-grid" id="suggest_grid"></div>
+      <div style="margin-top:10px;font-size:11px;color:var(--txt2);line-height:1.6">
+        Model uncertainty is highest here. Run this condition in the lab,
+        then enter the measured YS below.
+      </div>
+      <button class="apply-btn" onclick="applyToForm()">↓ Apply to Form</button>
+    </div>
+
+    <button class="predict-btn" onclick="getSuggestion()" id="suggest_btn">
+      🔍 Suggest Next Experiment
+    </button>
+
+    <!-- Input form -->
+    <div class="card">
+      <div class="sec-lbl">Enter Experimental Result</div>
+      <div class="fields">
+        <div>
+          <div class="field-label">Annealing Temp <span>°C</span></div>
+          <div class="iw"><input type="number" id="e_anneal" value="900" min="750" max="950"><span class="iu">°C</span></div>
+        </div>
+        <div>
+          <div class="field-label">Tempering Temp <span>120–200 °C</span></div>
+          <div class="iw"><input type="number" id="e_temper" value="160" min="120" max="200"><span class="iu">°C</span></div>
+        </div>
+        <div>
+          <div class="field-label">Tempering Time <span>30–600 min</span></div>
+          <div class="iw"><input type="number" id="e_time" value="180" min="30" max="600"><span class="iu">min</span></div>
+        </div>
+        <div>
+          <div class="field-label">Measured YS <span>MPa</span></div>
+          <div class="iw"><input type="number" id="e_ys" placeholder="e.g. 1520" min="500" max="3000"><span class="iu">MPa</span></div>
+        </div>
+      </div>
+      <div class="err-box" id="err3" style="margin-top:12px"></div>
+      <div class="ok-box"  id="ok3"  style="margin-top:12px"></div>
+      <button class="predict-btn" onclick="saveExperiment()" style="margin-top:16px;margin-bottom:0">
+        💾 Save Experiment
+      </button>
+    </div>
+
+    <!-- Pending table -->
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0 12px;padding:0 2px">
+      <div class="sec-lbl" style="margin:0">
+        Pending Experiments
+        <span class="pending-count" id="pending_count" style="display:none">0</span>
+      </div>
+    </div>
+
+    <div class="tbl-wrap" id="pending_tbl_wrap" style="display:none;margin-bottom:14px">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>Anneal °C</th><th>Temper °C</th>
+            <th>Time min</th><th>HJP</th><th>Measured YS MPa</th><th>Added</th>
+          </tr>
+        </thead>
+        <tbody id="pending_tbody"></tbody>
+      </table>
+    </div>
+
+    <div id="pending_empty" style="font-size:12px;color:var(--txt3);padding:6px 2px 14px">
+      No pending experiments yet.
+    </div>
+
+    <!-- Retrain section -->
+    <div class="warn-strip">
+      <strong>⚠ Before retraining:</strong> The current model is backed up automatically.
+      If retraining fails for any reason, the original model is restored — predictions stay unaffected.
+      Retrain uses <strong>all</strong> pending experiments at once.
+    </div>
+
+    <button class="predict-btn" id="retrain_btn" onclick="doRetrain()" disabled
+            style="background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);color:var(--green)">
+      🔄 Retrain Model on All Pending Experiments
+    </button>
+
+    <!-- Retrain result -->
+    <div class="card" id="retrain_result" style="display:none">
+      <div class="sec-lbl">Retrain Result</div>
+      <div id="retrain_body"></div>
+    </div>
+
+  </div><!-- /panel3 -->
+
+</div><!-- /wrap -->
+
+<script>
+  // ── Helpers ───────────────────────────────────────
+  function syncR(n,r){document.getElementById(r).value=document.getElementById(n).value}
+  function syncN(r,n){document.getElementById(n).value=document.getElementById(r).value}
+
+  function switchTab(n){
+    [1,2,3].forEach(i=>{
+      document.getElementById('panel'+i).classList.toggle('active',i===n);
+      document.getElementById('tab'+i).classList.toggle('active',i===n);
+    });
+    if(n===3) loadPending();
+  }
+
+  function applyGA(t,tm){
+    document.getElementById('temper').value=t; document.getElementById('rt').value=t;
+    document.getElementById('ttime').value=tm; document.getElementById('rtm').value=tm;
+    switchTab(1); runPredict();
+  }
+
+  function certClass(p){return p>=75?'c-green':p>=45?'c-amber':'c-red'}
+  function badgeClass(c){return c==='High'?'badge b-high':c==='Medium'?'badge b-medium':'badge b-low'}
+
+  // ── Single prediction ─────────────────────────────
+  async function runPredict(){
+    const btn=document.getElementById('pred_btn'),err=document.getElementById('err1');
+    err.style.display='none';
+    btn.classList.add('loading'); btn.innerHTML='<span class="spinner"></span>Computing…';
+    try{
+      const r=await fetch('/predict',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          anneal_c:+document.getElementById('anneal').value,
+          temper_c:+document.getElementById('temper').value,
+          time_min:+document.getElementById('ttime').value
+        })});
+      const d=await r.json();
+      if(!r.ok||d.error) throw new Error(d.error||'Failed');
+      renderResult(d);
+    }catch(e){err.textContent='⚠  '+e.message;err.style.display='block'}
+    finally{btn.classList.remove('loading');btn.innerHTML='Predict Properties'}
+  }
+
+  function renderResult(d){
+    document.getElementById('res_card').style.display='block';
+    document.getElementById('r_ys').textContent=d.ys;
+    document.getElementById('r_hb').textContent=d.hb;
+    document.getElementById('r_ys_std').textContent=d.ys_std;
+    document.getElementById('r_ys_lo').textContent=d.ys_lo;
+    document.getElementById('r_ys_hi').textContent=d.ys_hi;
+    document.getElementById('r_hb_std').textContent=d.hb_std;
+    document.getElementById('r_hb_lo').textContent=d.hb_lo;
+    document.getElementById('r_hb_hi').textContent=d.hb_hi;
+    document.getElementById('r_hjp').textContent=d.hjp;
+    document.getElementById('r_ce').textContent=d.ce_r;
+    document.getElementById('r_ep').textContent=d.ep_r;
+    const reg=document.getElementById('r_regime');
+    reg.textContent=d.bulk?'Bulk':'Dislocation';
+    reg.style.color=d.bulk?'var(--amber)':'var(--green)';
+    const yb=document.getElementById('r_ys_badge'); yb.textContent=d.ys_conf; yb.className=badgeClass(d.ys_conf);
+    const hb=document.getElementById('r_hb_badge'); hb.textContent=d.hb_conf; hb.className=badgeClass(d.hb_conf);
+    const yBar=document.getElementById('ys_bar'); yBar.style.width=d.ys_cert+'%'; yBar.className='cert-fill '+certClass(d.ys_cert);
+    document.getElementById('ys_pct').textContent=d.ys_cert+'%';
+    const hBar=document.getElementById('hb_bar'); hBar.style.width=d.hb_cert+'%'; hBar.className='cert-fill '+certClass(d.hb_cert);
+    document.getElementById('hb_pct').textContent=d.hb_cert+'%';
+    const pill=document.getElementById('spec_pill');
+    pill.textContent=d.in_spec?'✓ Armox 600T':'Out of 600T spec';
+    pill.className='spec-pill '+(d.in_spec?'spec-ok':'spec-out');
+  }
+
+  // ── Range scan ────────────────────────────────────
+  let _scanRows=[];
+  function scanPayload(){
+    return{
+      anneal_c:+document.getElementById('s_anneal').value,
+      t_lo:+document.getElementById('s_t_lo').value,
+      t_hi:+document.getElementById('s_t_hi').value,
+      t_step:+document.getElementById('s_t_step').value,
+      tm_lo:+document.getElementById('s_tm_lo').value,
+      tm_hi:+document.getElementById('s_tm_hi').value,
+      tm_step:+document.getElementById('s_tm_step').value,
+    };
+  }
+  async function runScan(){
+    const err=document.getElementById('err2');
+    err.style.display='none';
+    document.getElementById('scan_results').style.display='none';
+    document.getElementById('scan_summary').style.display='none';
+    try{
+      const r=await fetch('/scan_json',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(scanPayload())});
+      const d=await r.json();
+      if(!r.ok||d.error) throw new Error(d.error||'Scan failed');
+      _scanRows=d.rows; renderScanTable(d.rows);
+    }catch(e){err.textContent='⚠  '+e.message;err.style.display='block'}
+  }
+  function renderScanTable(rows){
+    const tbody=document.getElementById('scan_tbody');
+    tbody.innerHTML='';
+    rows.forEach((r,i)=>{
+      const inSpec=r.in_spec;
+      const nc=r.nucleation==='Bulk'?'hl-a':'hl-g';
+      tbody.innerHTML+=`<tr>
+        <td class="hl">${i+1}</td>
+        <td>${r.anneal_c}</td><td>${r.temper_c}</td><td>${r.time_min}</td>
+        <td>${r.hjp}</td><td class="${nc}">${r.nucleation}</td>
+        <td class="hl">${r.ys}</td><td>${r.ys_std}</td><td>${r.ys_cert}%</td>
+        <td class="hl-g">${r.hb}</td><td>${r.hb_std}</td><td>${r.hb_cert}%</td>
+        <td class="${inSpec?'in-spec':'out-spec'}">${inSpec?'✓ Yes':'✗ No'}</td>
+        <td>${r.ce_r}</td><td>${r.ep_r}</td>
+      </tr>`;
+    });
+    document.getElementById('scan_results').style.display='block';
+    const sum=document.getElementById('scan_summary');
+    const inSpecCount=rows.filter(r=>r.in_spec).length;
+    sum.innerHTML=`<strong style="color:var(--txt)">${rows.length} conditions scanned</strong> &nbsp;·&nbsp; <span style="color:var(--green)">${inSpecCount} in Armox 600T spec</span> &nbsp;·&nbsp; <span style="color:var(--amber)">${rows.length-inSpecCount} outside spec</span>`;
+    sum.style.display='block';
+    document.getElementById('csv_btn').disabled=false;
+    document.getElementById('pdf_btn').disabled=false;
+  }
+  async function downloadCSV(){
+    try{
+      const r=await fetch('/scan_csv',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(scanPayload())});
+      if(!r.ok) throw new Error('CSV export failed');
+      const blob=await r.blob();
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(blob); a.download='armox_scan.csv'; a.click();
+    }catch(e){
+      const err=document.getElementById('err2');
+      err.textContent='⚠  '+e.message; err.style.display='block';
+    }
+  }
+  function printPDF(){window.print()}
+
+  // ── Tab 3: AL suggestion ──────────────────────────
+  let _suggestion = null;
+
+  async function getSuggestion(){
+    const btn=document.getElementById('suggest_btn');
+    btn.classList.add('loading'); btn.innerHTML='<span class="spinner"></span>Scanning design space…';
+    try{
+      const r=await fetch('/suggest?anneal_c='+document.getElementById('e_anneal').value);
+      const d=await r.json();
+      if(d.error) throw new Error(d.error);
+      _suggestion=d;
+      document.getElementById('suggest_strip').style.display='block';
+      document.getElementById('suggest_grid').innerHTML=`
+        <div><div class="ga-lbl">Temper Temp</div><div class="ga-val">${d.temper_c} °C</div></div>
+        <div><div class="ga-lbl">Time</div><div class="ga-val">${d.time_min} min</div></div>
+        <div><div class="ga-lbl">GPR σ</div><div class="ga-val" style="color:var(--red)">${d.uncertainty} MPa</div></div>
+        <div><div class="ga-lbl">Certainty here</div><div class="ga-val" style="color:var(--amber)">${d.cert_at_suggestion}%</div></div>
+        <div><div class="ga-lbl">Avg certainty</div><div class="ga-val">${d.avg_cert_current}%</div></div>
+      `;
+    }catch(e){
+      const err=document.getElementById('err3');
+      err.textContent='⚠ '+e.message; err.style.display='block';
+    }
+    finally{btn.classList.remove('loading');btn.innerHTML='🔍 Suggest Next Experiment'}
+  }
+
+  function applyToForm(){
+    if(!_suggestion) return;
+    document.getElementById('e_temper').value=_suggestion.temper_c;
+    document.getElementById('e_time').value=_suggestion.time_min;
+  }
+
+  // ── Tab 3: save experiment ────────────────────────
+  async function saveExperiment(){
+    const err=document.getElementById('err3');
+    const ok=document.getElementById('ok3');
+    err.style.display='none'; ok.style.display='none';
+
+    const ys=document.getElementById('e_ys').value;
+    if(!ys){err.textContent='⚠ Enter measured YS first';err.style.display='block';return;}
+
+    try{
+      const r=await fetch('/add_experiment',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          anneal_c:+document.getElementById('e_anneal').value,
+          temper_c:+document.getElementById('e_temper').value,
+          time_min:+document.getElementById('e_time').value,
+          ys_measured:+ys,
+        })
+      });
+      const d=await r.json();
+      if(d.error) throw new Error(d.error);
+      ok.textContent='✓ Saved — '+d.pending_count+' experiment(s) pending retrain';
+      ok.style.display='block';
+      document.getElementById('e_ys').value='';
+      loadPending();
+    }catch(e){err.textContent='⚠ '+e.message;err.style.display='block'}
+  }
+
+  // ── Tab 3: load pending table ─────────────────────
+  async function loadPending(){
+    try{
+      const r=await fetch('/pending_experiments');
+      const d=await r.json();
+      const exps=d.experiments||[];
+
+      const badge=document.getElementById('pending_count');
+      const tbody=document.getElementById('pending_tbody');
+      const wrap=document.getElementById('pending_tbl_wrap');
+      const empty=document.getElementById('pending_empty');
+      const btn=document.getElementById('retrain_btn');
+
+      tbody.innerHTML='';
+      if(exps.length===0){
+        badge.style.display='none';
+        wrap.style.display='none';
+        empty.style.display='block';
+        btn.disabled=true;
+        return;
+      }
+
+      badge.textContent=exps.length;
+      badge.style.display='inline-block';
+      wrap.style.display='block';
+      empty.style.display='none';
+      btn.disabled=false;
+
+      exps.forEach(e=>{
+        tbody.innerHTML+=`<tr>
+          <td class="hl">${e.id}</td>
+          <td>${e.anneal_c}</td><td>${e.temper_c}</td>
+          <td>${e.time_min}</td><td>${e.hjp}</td>
+          <td style="color:var(--teal);font-weight:500">${e.ys_measured} MPa</td>
+          <td style="color:var(--txt3)">${e.added_at}</td>
+        </tr>`;
+      });
+    }catch(e){console.error('loadPending:',e)}
+  }
+
+  // ── Tab 3: retrain ────────────────────────────────
+  async function doRetrain(){
+    const btn=document.getElementById('retrain_btn');
+    btn.disabled=true;
+    btn.innerHTML='<span class="spinner"></span>Retraining…';
+
+    try{
+      const r=await fetch('/retrain_safe',{method:'POST'});
+      const d=await r.json();
+      const box=document.getElementById('retrain_result');
+      const body=document.getElementById('retrain_body');
+      box.style.display='block';
+
+      if(!d.success||d.error){
+        body.innerHTML=`<div style="color:var(--red);font-size:13px">${d.error||'Retrain failed'}</div>`;
+        btn.disabled=false;
+        btn.innerHTML='🔄 Retrain Model on All Pending Experiments';
+        return;
+      }
+
+      body.innerHTML=`
+        <div style="color:var(--green);font-size:13px;font-weight:600;margin-bottom:14px">✅ ${d.message}</div>
+        <div class="retrain-stats">
+          <div class="sbox"><div class="sbox-lbl">New Points</div><div class="sbox-val">${d.n_experiments}</div></div>
+          <div class="sbox"><div class="sbox-lbl">Total Training</div><div class="sbox-val">${d.n_total}</div></div>
+          <div class="sbox"><div class="sbox-lbl">YS σ min</div><div class="sbox-val">${d.std_min} MPa</div></div>
+          <div class="sbox"><div class="sbox-lbl">YS σ max</div><div class="sbox-val">${d.std_max} MPa</div></div>
+        </div>
+        <div style="font-size:11px;color:var(--txt3);margin-top:10px">
+          Certainty bars updated. Run a new prediction on Tab 1 to see the change.
+        </div>`;
+
+      loadPending();
+      btn.innerHTML='🔄 Retrain Model on All Pending Experiments';
+
+    }catch(e){
+      document.getElementById('retrain_body').innerHTML=
+        `<div style="color:var(--red);font-size:13px">Request failed: ${e.message}</div>`;
+      document.getElementById('retrain_result').style.display='block';
+      btn.disabled=false;
+      btn.innerHTML='🔄 Retrain Model on All Pending Experiments';
+    }
+  }
+</script>
+</body>
+</html>
